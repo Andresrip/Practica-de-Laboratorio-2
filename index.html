@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Dashboard Analítico - Auditoría Gestión (Hospital)</title>
+
+<!-- Estilos -->
+<link href="https://cdnjs.cloudflare.com/ajax/libs/normalize/8.0.1/normalize.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/datatables.net-dt@1.13.6/css/jquery.dataTables.min.css" rel="stylesheet">
+
+<style>
+  :root{
+    --bg:#f7fafc;
+    --card:#ffffff;
+    --muted:#6b7280;
+    --accent:#2563eb;    /* azul agradable */
+    --accent-2:#10b981;  /* verde */
+    --warn:#f59e0b;      /* amarillo */
+    --danger:#ef4444;    /* rojo */
+    --soft:#eef2ff;
+    --glass: rgba(255,255,255,0.6);
+    --shadow: 0 6px 18px rgba(16,24,40,0.06);
+    font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  body{ background:var(--bg); color:#0f172a; margin:0; padding:18px; }
+  header{ display:flex; gap:16px; align-items:center; margin-bottom:12px;}
+  h1{ margin:0; font-size:20px; }
+  .sub{ color:var(--muted); font-size:13px; }
+  .grid{ display:grid; grid-template-columns: 360px 1fr; gap:16px; align-items:start; }
+  .card{ background:var(--card); border-radius:10px; padding:14px; box-shadow:var(--shadow); }
+  .controls{ display:flex; flex-direction:column; gap:10px; }
+  label{ font-size:13px; color:var(--muted); display:block; margin-bottom:6px;}
+  .slider-row{ display:flex; gap:8px; align-items:center; }
+  input[type=range]{ flex:1; }
+  .small{ font-size:12px; color:var(--muted); }
+  .kpi-row{ display:flex; gap:12px; flex-wrap:wrap; }
+  .kpi{ background:linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.4)); padding:10px; border-radius:8px; min-width:140px; text-align:center; }
+  .kpi h3{ margin:0; font-size:18px; }
+  .charts{ display:grid; grid-template-columns: repeat(3,1fr); gap:12px; margin-top:12px; }
+  canvas{ background:transparent; }
+  .table-wrap{ margin-top:12px; }
+  footer{ margin-top:14px; color:var(--muted); font-size:12px; }
+  .btn{ background:var(--accent); color:#fff; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; }
+  .btn.secondary{ background:var(--accent-2); }
+  .legend{ display:flex; gap:8px; align-items:center; font-size:13px; }
+  .legend .dot{ width:10px; height:10px; border-radius:50%; display:inline-block; }
+  .heat-grid{ display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:8px;}
+  .heat-cell{ padding:10px; border-radius:6px; text-align:center; color:#062; font-weight:600; }
+  .controls-row{ display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .float-right{ margin-left:auto; }
+  @media (max-width:1000px){
+    .grid{ grid-template-columns: 1fr; }
+    .charts{ grid-template-columns: 1fr; }
+  }
+</style>
+
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Dashboard Analítico — Auditoría de Gestión (Hospital)</h1>
+    <div class="sub">Matriz de Ponderación automatizada · 50 transacciones ejemplo · Ajusta pesos y visualiza resultados</div>
+  </div>
+</header>
+
+<div class="grid">
+
+  <!-- PANEL IZQUIERDO: CONTROLES + PESOS + KPIS -->
+  <aside class="card">
+    <h3>Pesos de la Matriz (sumar 100%)</h3>
+    <div class="controls">
+      <div>
+        <label>Nivel de Control Interno: <strong id="w_control_label">25</strong>%</label>
+        <div class="slider-row"><input id="w_control" type="range" min="0" max="60" value="25"><span class="small">25%</span></div>
+      </div>
+      <div>
+        <label>Complejidad técnica: <strong id="w_compl_label">15</strong>%</label>
+        <div class="slider-row"><input id="w_compl" type="range" min="0" max="50" value="15"><span class="small">15%</span></div>
+      </div>
+      <div>
+        <label>Hallazgos previos: <strong id="w_hist_label">20</strong>%</label>
+        <div class="slider-row"><input id="w_hist" type="range" min="0" max="60" value="20"><span class="small">20%</span></div>
+      </div>
+      <div>
+        <label>Cumplimiento normativo: <strong id="w_cumpl_label">20</strong>%</label>
+        <div class="slider-row"><input id="w_cumpl" type="range" min="0" max="60" value="20"><span class="small">20%</span></div>
+      </div>
+      <div>
+        <label>Impacto ODS 3: <strong id="w_ods_label">20</strong>%</label>
+        <div class="slider-row"><input id="w_ods" type="range" min="0" max="60" value="20"><span class="small">20%</span></div>
+      </div>
+
+      <div class="controls-row">
+        <div class="small">Total: <strong id="peso_total">100</strong>%</div>
+        <div class="float-right">
+          <button class="btn" id="btn_random">Generar datos</button>
+          <button class="btn secondary" id="btn_export">Descargar CSV</button>
+        </div>
+      </div>
+
+      <hr>
+
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="small">Score promedio</div>
+          <h3 id="kpi_prom">-</h3>
+        </div>
+        <div class="kpi">
+          <div class="small">% Riesgo Alto</div>
+          <h3 id="kpi_alto">-</h3>
+        </div>
+        <div class="kpi">
+          <div class="small">Horas totales</div>
+          <h3 id="kpi_horas">-</h3>
+        </div>
+      </div>
+
+      <div style="margin-top:8px;">
+        <div class="small">Leyenda clasificación</div>
+        <div class="legend" style="margin-top:6px;">
+          <div><span class="dot" style="background:var(--danger)"></span> Alto</div>
+          <div><span class="dot" style="background:var(--warn)"></span> Medio</div>
+          <div><span class="dot" style="background:var(--accent-2)"></span> Bajo</div>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <div class="small">Mapa de calor (promedio por variable)</div>
+        <div id="heatVars" class="heat-grid"></div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- PANEL DERECHO: GRAFICOS Y TABLA -->
+  <main>
+    <div class="card">
+      <div style="display:flex; gap:12px; align-items:center; justify-content:space-between;">
+        <h3 style="margin:0">Visualizaciones</h3>
+        <div class="small">Filtrar área:
+          <select id="filterArea"><option value="Todos">Todos</option></select>
+        </div>
+      </div>
+
+      <div class="charts" style="margin-top:12px;">
+        <div style="grid-column: span 1;" class="card">
+          <canvas id="barArea"></canvas>
+        </div>
+        <div class="card">
+          <canvas id="pieRisk"></canvas>
+        </div>
+        <div class="card">
+          <canvas id="scatterMC"></canvas>
+        </div>
+      </div>
+
+      <div class="table-wrap card" style="margin-top:12px;">
+        <h4 style="margin:0 0 8px 0">Tabla de transacciones</h4>
+        <table id="tbl" class="display" style="width:100%">
+          <thead>
+            <tr>
+              <th>ID</th><th>Área</th><th>Monto</th><th>Control</th><th>Compl</th><th>Hist</th><th>Cumplimiento</th><th>ODS3</th><th>Score</th><th>Clasif</th><th>Enfoque</th><th>Horas</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+    </div>
+  </main>
+
+</div>
+
+<footer>
+  <div>Instrucciones rápidas: usa los sliders para ajustar pesos. Haz clic en "Generar datos" para crear 50 transacciones de ejemplo. Puedes exportar los datos con "Descargar CSV".</div>
+</footer>
+
+<!-- Dependencias -->
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+
+<script>
+/* ====== Datos y lógica ====== */
+// Áreas posibles
+const AREAS = ["Urgencias","Consulta Externa","Farmacia","Administración","Quirófano"];
+
+// estado
+let dataset = [];
+let weights = {
+  control: 25, compl: 15, hist: 20, cumpl: 20, ods: 20
+};
+
+// util: generador reproducible simple (LCG)
+function rng(seed=12345){
+  let m=2**31, a=1103515245, c=12345;
+  return function(){ seed = (a*seed + c) % m; return seed / m; };
+}
+
+// generar 50 transacciones de ejemplo
+function generarDatos(seed=2025){
+  const rand = rng(seed);
+  const arr = [];
+  for(let i=1;i<=50;i++){
+    const area = AREAS[Math.floor(rand()*AREAS.length)];
+    const monto = Math.round( (200 + Math.pow(rand(),0.8)*(50000-200)) ); // 200..50k
+    const control = ["Alto","Medio","Bajo"][Math.floor(rand()*3)];
+    const compl = 1 + Math.floor(rand()*5); //1..5
+    const hist = Math.floor(rand()*11); //0..10
+    const cumpl = 50 + Math.round(rand()*50); //50..100
+    const ods = 1 + Math.floor(rand()*5); //1..5
+    arr.push({ id:i, area, monto, control, compl, hist, cumpl, ods });
+  }
+  return arr;
+}
+
+// normalizaciones y score
+function computeFromDataset(){
+  // actualizar pesos desde sliders
+  weights.control = +document.getElementById("w_control").value;
+  weights.compl = +document.getElementById("w_compl").value;
+  weights.hist = +document.getElementById("w_hist").value;
+  weights.cumpl = +document.getElementById("w_cumpl").value;
+  weights.ods = +document.getElementById("w_ods").value;
+  const total = weights.control + weights.compl + weights.hist + weights.cumpl + weights.ods;
+  document.getElementById("peso_total").innerText = total;
+
+  // max monto
+  const maxMonto = Math.max(...dataset.map(d=>d.monto));
+  dataset.forEach(d=>{
+    d.monto_norm = maxMonto? (d.monto / maxMonto * 100) : 0;
+    // control: Alto->20, Medio->60, Bajo->100 (mayor = mayor riesgo)
+    d.control_norm = (d.control==="Alto")?20: (d.control==="Medio"?60:100);
+    d.compl_norm = d.compl/5*100;
+    d.hist_norm = d.hist/10*100;
+    d.cumpl_norm = 100 - d.cumpl; // inverso
+    d.ods_norm = d.ods/5*100;
+
+    // Score ponderado = sum(norm * peso)/100
+    d.score = ( d.monto_norm*weights.control/100 // use control weight on monto? (interpretación) 
+                + d.control_norm*weights.control/100
+                + d.compl_norm*weights.compl/100
+                + d.hist_norm*weights.hist/100
+                + d.cumpl_norm*weights.cumpl/100
+                + d.ods_norm*weights.ods/100 );
+
+    // clasificación
+    d.clasif = d.score>75? "Alto" : (d.score>=50? "Medio": "Bajo");
+
+    // enfoque (regla simple)
+    if(d.clasif==="Alto"){
+      // elegir enfoque según características
+      if(d.monto_norm>70) d.enfoque = "Financiero";
+      else if(d.compl_norm>=70 || d.ods_norm>=70) d.enfoque = "Operacional";
+      else d.enfoque = "Cumplimiento";
+    } else if(d.clasif==="Medio"){
+      d.enfoque = "Cumplimiento";
+    } else {
+      d.enfoque = "Seguimiento";
+    }
+
+    // horas asignadas por clasificación
+    d.horas = d.clasif==="Alto"? 40 : (d.clasif==="Medio"? 24 : 12);
+  });
+}
+
+// helpers estadísticas
+function summaryStats(){
+  const avg = dataset.reduce((s,d)=>s+d.score,0)/dataset.length;
+  const count_alto = dataset.filter(d=>d.clasif==="Alto").length;
+  const total_horas = dataset.reduce((s,d)=>s+d.horas,0);
+  return { avg, count_alto, total_horas };
+}
+
+/* ====== Gráficos ====== */
+let chartBar, chartPie, chartScatter;
+function drawCharts(filter="Todos"){
+  const data = filter==="Todos"? dataset : dataset.filter(d=>d.area===filter);
+
+  // Bar: promedio score por área
+  const areas = AREAS;
+  const avgByArea = areas.map(a=>{
+    const arr = data.filter(d=>d.area===a);
+    return arr.length? arr.reduce((s,d)=>s+d.score,0)/arr.length : 0;
+  });
+  if(!chartBar){
+    const ctx = document.getElementById("barArea").getContext("2d");
+    chartBar = new Chart(ctx, {
+      type:'bar',
+      data:{
+        labels:areas,
+        datasets:[{
+          label:'Score promedio',
+          data:avgByArea,
+          backgroundColor:areas.map(a=> 'rgba(37,99,235,0.85)'),
+          borderRadius:6
+        }]
+      },
+      options:{
+        responsive:true,
+        plugins:{ legend:{display:false} },
+        scales:{ y:{ beginAtZero:true, max:100 } }
+      }
+    });
+  } else {
+    chartBar.data.datasets[0].data = avgByArea;
+    chartBar.update();
+  }
+
+  // Pie: distribución por clasificación
+  const counts = ["Alto","Medio","Bajo"].map(k => data.filter(d=>d.clasif===k).length);
+  if(!chartPie){
+    const ctx = document.getElementById("pieRisk").getContext("2d");
+    chartPie = new Chart(ctx, {
+      type:'pie',
+      data:{
+        labels:["Alto","Medio","Bajo"],
+        datasets:[{
+          data:counts,
+          backgroundColor:['#ef4444','#f59e0b','#10b981']
+        }]
+      },
+      options:{ responsive:true }
+    });
+  } else {
+    chartPie.data.datasets[0].data = counts;
+    chartPie.update();
+  }
+
+  // Scatter: Monto vs Control_norm (y = score)
+  const scatterData = data.map(d=>({x:d.monto, y:d.score, r:6, clasif:d.clasif}));
+  // compute simple linear regression of score vs monto
+  const n = scatterData.length;
+  let m=0, b=0;
+  if(n>1){
+    const sumx = scatterData.reduce((s,p)=>s+p.x,0);
+    const sumy = scatterData.reduce((s,p)=>s+p.y,0);
+    const sumxy = scatterData.reduce((s,p)=>s+p.x*p.y,0);
+    const sumxx = scatterData.reduce((s,p)=>s+p.x*p.x,0);
+    m = (n*sumxy - sumx*sumy) / (n*sumxx - sumx*sumx);
+    b = (sumy - m*sumx)/n;
+  }
+
+  if(!chartScatter){
+    const ctx = document.getElementById("scatterMC").getContext("2d");
+    chartScatter = new Chart(ctx, {
+      type:'scatter',
+      data:{
+        datasets:[
+          { label:'Transacciones', data:scatterData, backgroundColor: scatterData.map(p=> p.clasif==="Alto"?'#ef4444':(p.clasif==="Medio"?'#f59e0b':'#10b981')) },
+          { label:'Tendencia', data: scatterData.length>1? [{x:Math.min(...dataset.map(d=>d.monto)), y: m*Math.min(...dataset.map(d=>d.monto))+b},
+                                                            {x:Math.max(...dataset.map(d=>d.monto)), y: m*Math.max(...dataset.map(d=>d.monto))+b} ] : [], 
+            type:'line', borderColor:'#0f172a', borderWidth:1, pointRadius:0, tension:0.2 }
+        ]
+      },
+      options:{
+        plugins:{ legend:{display:false} },
+        scales:{
+          x:{ title:{ display:true, text:'Monto (USD)' } },
+          y:{ title:{ display:true, text:'Score de Riesgo' }, min:0, max:100 }
+        }
+      }
+    });
+  } else {
+    chartScatter.data.datasets[0].data = scatterData;
+    if(chartScatter.data.datasets[1]) chartScatter.data.datasets[1].data = (n>1? [{x:Math.min(...dataset.map(d=>d.monto)), y: m*Math.min(...dataset.map(d=>d.monto))+b},
+                                                                                               {x:Math.max(...dataset.map(d=>d.monto)), y: m*Math.max(...dataset.map(d=>d.monto))+b}] : []);
+    chartScatter.update();
+  }
+}
+
+/* ====== Tabla ====== */
+let dataTable;
+function renderTable(filter="Todos"){
+  const rows = (filter==="Todos"? dataset : dataset.filter(d=>d.area===filter)).map(d=>[
+    d.id, d.area, d.monto.toLocaleString(), d.control, d.compl, d.hist, d.cumpl + "%", d.ods, d.score.toFixed(1), d.clasif, d.enfoque, d.horas
+  ]);
+  if(!dataTable){
+    dataTable = $('#tbl').DataTable({
+      data: rows,
+      columns: [
+        { title:"ID"},{ title:"Área"},{ title:"Monto"},{ title:"Control"},{ title:"Compl"},{ title:"Hist"},{ title:"Cumplimiento"},{ title:"ODS3"},{ title:"Score"},{ title:"Clasif"},{ title:"Enfoque"},{ title:"Horas" }
+      ],
+      pageLength:10,
+      lengthMenu:[5,10,20,50]
+    });
+  } else {
+    dataTable.clear();
+    dataTable.rows.add(rows);
+    dataTable.draw();
+  }
+}
+
+/* ====== UI ====== */
+function refreshAll(filter="Todos"){
+  computeFromDataset();
+  const s = summaryStats();
+  document.getElementById("kpi_prom").innerText = s.avg.toFixed(1);
+  document.getElementById("kpi_alto").innerText = ((s.count_alto/dataset.length)*100).toFixed(1) + "%";
+  document.getElementById("kpi_horas").innerText = s.total_horas + " h";
+
+  // llenar select areas
+  const sel = document.getElementById("filterArea");
+  sel.innerHTML = '<option value="Todos">Todos</option>';
+  AREAS.forEach(a=>{
+    const opt = document.createElement("option"); opt.value=a; opt.innerText=a; sel.appendChild(opt);
+  });
+  drawHeatVars();
+  drawCharts(filter);
+  renderTable(filter);
+}
+
+function drawHeatVars(){
+  // promedio por variable normalizada
+  const avgMonto = dataset.reduce((s,d)=>s+d.monto_norm,0)/dataset.length;
+  const avgControl = dataset.reduce((s,d)=>s+d.control_norm,0)/dataset.length;
+  const avgCompl = dataset.reduce((s,d)=>s+d.compl_norm,0)/dataset.length;
+  const avgHist = dataset.reduce((s,d)=>s+d.hist_norm,0)/dataset.length;
+  const avgCumpl = dataset.reduce((s,d)=>s+d.cumpl_norm,0)/dataset.length;
+  const avgODS = dataset.reduce((s,d)=>s+d.ods_norm,0)/dataset.length;
+  const vars = [
+    {name:'Monto_norm', val:avgMonto},
+    {name:'Control', val:avgControl},
+    {name:'Complejidad', val:avgCompl},
+    {name:'Hallazgos', val:avgHist},
+    {name:'Cumplimiento', val:avgCumpl},
+    {name:'ODS3', val:avgODS}
+  ];
+  const container = document.getElementById("heatVars");
+  container.innerHTML = '';
+  vars.forEach(v=>{
+    const el = document.createElement("div");
+    el.className="heat-cell";
+    // color scale (verde low -> rojo high)
+    const pct = Math.min(100, Math.max(0, Math.round(v.val)));
+    const r = Math.round(239 * pct/100);
+    const g = Math.round(68 + (166*(100-pct)/100));
+    const b = Math.round(68*(100-pct)/100);
+    el.style.background = `rgba(${r},${g},${b},0.12)`;
+    el.style.border = `1px solid rgba(${r},${g},${b},0.18)`;
+    el.innerHTML = `<div style="font-size:12px;color:#334155">${v.name}</div><div style="font-weight:700">${pct}</div>`;
+    container.appendChild(el);
+  });
+
+}
+
+/* ====== Export ====== */
+function exportCSV(){
+  const header = ["ID","Area","Monto","Control","Compl","Hist","Cumpl","ODS3","Score","Clasif","Enfoque","Horas"];
+  const rows = dataset.map(d=>[d.id,d.area,d.monto,d.control,d.compl,d.hist,d.cumpl,d.ods,d.score.toFixed(2),d.clasif,d.enfoque,d.horas]);
+  const csv = [header.join(",")].concat(rows.map(r=>r.join(","))).join("\n");
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href=url; a.download = "auditoria_transacciones.csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ====== Eventos UI ====== */
+document.getElementById("btn_random").addEventListener("click", ()=>{
+  dataset = generarDatos(+(new Date()%100000));
+  refreshAll();
+});
+document.getElementById("btn_export").addEventListener("click", exportCSV);
+
+["w_control","w_compl","w_hist","w_cumpl","w_ods"].forEach(id=>{
+  document.getElementById(id).addEventListener("input", ()=>{
+    // actualizar labels
+    document.getElementById(id.replace("w_","w_") + "_label"); // no-op to keep consistent
+    document.getElementById("w_control_label").innerText = document.getElementById("w_control").value;
+    document.getElementById("w_compl_label").innerText = document.getElementById("w_compl").value;
+    document.getElementById("w_hist_label").innerText = document.getElementById("w_hist").value;
+    document.getElementById("w_cumpl_label").innerText = document.getElementById("w_cumpl").value;
+    document.getElementById("w_ods_label").innerText = document.getElementById("w_ods").value;
+    // recalc
+    computeFromDataset(); drawCharts(document.getElementById("filterArea").value); renderTable(document.getElementById("filterArea").value); drawHeatVars();
+  });
+});
+
+document.getElementById("filterArea").addEventListener("change", (e)=>{
+  const f = e.target.value;
+  drawCharts(f);
+  renderTable(f);
+});
+
+/* ====== Inicialización ====== */
+dataset = generarDatos(2025);
+refreshAll();
+
+</script>
+</body>
+</html>
